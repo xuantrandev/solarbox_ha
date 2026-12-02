@@ -18,6 +18,7 @@ CONF_FAST_DATA_INTERVAL = "fast_data_interval"
 CONF_DEVICE_NAME = "name"
 CONF_SENSOR_PREFIX = "sensor_prefix"
 CONF_SENSOR_PROFILE = "sensor_profile"
+PROFILE_LUX = "lux_bms"
 PROFILE_INVERTER = "inverter_bms"
 PROFILE_MQ = "mq_bms"
 PROFILE_MQ_ONLY = "mq_only"
@@ -53,7 +54,7 @@ DEFAULT_FAST_DATA_INTERVAL = 5  # seconds
 
 DEVICE_ID_REGEX = re.compile(r"^dg-[a-zA-Z0-9]{6}$")
 
-PLATFORMS = ["sensor", "binary_sensor", "number", "select", "switch"]
+PLATFORMS = ["button", "sensor", "binary_sensor", "number", "select", "switch"]
 
 # WebSocket reconnect backoff (seconds)
 WS_RECONNECT_MIN = 10
@@ -273,6 +274,10 @@ MQ_DONGLE_FIELDS = {
 }
 
 
+def is_lux_profile(entry):
+    return entry.data.get(CONF_SENSOR_PROFILE) == PROFILE_LUX
+
+
 def is_mq_profile(entry):
     return entry.data.get(CONF_SENSOR_PROFILE, DEFAULT_SENSOR_PROFILE) in (PROFILE_MQ, PROFILE_MQ_ONLY)
 
@@ -313,7 +318,10 @@ BMS_NATIVE_KEYS = {
 }
 
 
-def home_native_keys():
+def home_native_keys(profile=None):
+    if profile == PROFILE_LUX:
+        from .lux import lux_native_keys
+        return lux_native_keys()
     keys = set(MQ_NATIVE_POWER_KEYS.values()) | set(mq_native_fields()) | set(mq_native_fields(text=True))
     for slot in BMS_SLOTS:
         fields = set(BMS_NATIVE_KEYS.values()) | {"mac", "balancing", "charging", "discharging"}

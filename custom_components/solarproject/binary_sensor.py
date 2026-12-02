@@ -25,6 +25,7 @@ from .const import (
     BMS_SLOTS,
     is_mq_profile,
     has_bms,
+    is_lux_profile,
     is_pip_profile,
 )
 from .coordinator import SolarProjectCoordinator
@@ -52,6 +53,12 @@ async def async_setup_entry(
             coordinator, entry, BIN_FIX_LUX_SERVER, "Lux Cloud Fix",
         ),
     ]
+    if is_lux_profile(entry):
+        entities = entities[:1]
+        entities.extend([
+            SolarBinarySensor(coordinator, entry, "lux_inverter_connected", "Ivt Connection Status", device_class=BinarySensorDeviceClass.CONNECTIVITY),
+            SolarBinarySensor(coordinator, entry, "lux_cloud_connected", "Lux Cloud Connection Status", device_class=BinarySensorDeviceClass.CONNECTIVITY),
+        ])
     if is_pip_profile(entry):
         entities = entities[:1]
     if is_mq_profile(entry):
@@ -128,7 +135,7 @@ class SolarBinarySensor(SolarEntityNaming, BinarySensorEntity):
         if self._key == BIN_ONLINE:
             return self._coordinator.online
         key = self._key
-        if is_mq_profile(self._entry) and key.startswith("bms"):
+        if (is_mq_profile(self._entry) or is_lux_profile(self._entry)) and key.startswith("bms"):
             if key.endswith("_dischg"):
                 key = key[:-7] + "_native_discharging"
             elif key.endswith("_chg"):

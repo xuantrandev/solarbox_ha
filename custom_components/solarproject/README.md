@@ -230,3 +230,44 @@ profile; MQ continues using native sensor readings. No firmware update is needed
 Sensor presence is not detected automatically: select this layout only for a
 matching JK battery and compare readings with its app. Missing readings remain
 unknown.
+
+## Lux inverter with three BMS slots
+
+Version `1.3.0` adds **Lux inverter + BMS (release_luxbleweb.yaml)** to setup and
+Configure. Install the updated `release_luxbleweb.yaml` firmware, choose this
+profile, enter `http://<dongle-ip>:8001` and use the existing `dg-xxxxxx` Device ID.
+The existing default profile is unchanged; selection is manual.
+
+Readings and names follow `firmware/tmp/release_lux3bleha.yaml` and its Lux
+includes: individual PV channel voltage/current/power/energy, grid, battery,
+load, temperatures, three-phase readings, serial number, uptime and three BMS
+slots. Native Lux values keep their original units and signs; PV energy already
+uses kWh. BMS capacities and temperatures use native values without extra raw
+scaling. Minimum/maximum voltage-cell readings identify a cell number; they are
+not voltages. Missing readings remain unknown and measured zero remains zero.
+
+The local catalog supplies 11 inverter numbers, AC-charge 60-minute and standby
+switches, and an inverter restart button. HA waits for firmware acceptance, while
+setting values update only from readback. Acceptance does not confirm a physical
+change. The AC-charge timer reflects dongle automation state. BMS charging,
+discharging and balancer switches remain read-only. Dongle administration and
+BMS writes are excluded.
+
+Changing profiles disables incompatible entities while retaining registry records,
+history, custom IDs/names and user-disabled choices. Lux inverter sensors use
+separate stable keys so existing Senergy histories are not reused. Shared BMS
+identities remain stable. Local WS has the same trusted-LAN, two-client limit;
+there is no automatic cloud fallback or write replay after reconnect.
+
+From `solarbox_ha`, run the Lux tests in an isolated HA container:
+
+```bash
+docker run --rm --entrypoint python \
+  -v "$PWD:/work:ro" -v "$PWD/../firmware:/firmware:ro" -w /work \
+  ghcr.io/home-assistant/home-assistant:2025.11.3 tests/test_lux_profile.py
+```
+
+Tests cover reference names, native conversions, unknown/zero handling, foreign
+frames, profile registry preservation, read-only BMS switches and actual HA
+number/switch/button services against a simulated endpoint. They include reload
+without replay and do not operate hardware or restart an installed HA instance.

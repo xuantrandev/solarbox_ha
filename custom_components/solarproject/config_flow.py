@@ -34,6 +34,7 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_SENSOR_PROFILE,
     DEFAULT_SENSOR_PROFILE,
+    PROFILE_LUX,
     PROFILE_INVERTER,
     PROFILE_MQ,
     PROFILE_MQ_ONLY,
@@ -53,7 +54,7 @@ _LOGGER = logging.getLogger(__name__)
 
 def _profile_selector() -> SelectSelector:
     return SelectSelector(SelectSelectorConfig(
-        options=[PROFILE_INVERTER, PROFILE_MQ, PROFILE_MQ_ONLY, PROFILE_PIP], translation_key="sensor_profile"
+        options=[PROFILE_INVERTER, PROFILE_MQ, PROFILE_MQ_ONLY, PROFILE_PIP, PROFILE_LUX], translation_key="sensor_profile"
     ))
 
 

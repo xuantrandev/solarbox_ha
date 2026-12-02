@@ -4,7 +4,7 @@ from __future__ import annotations
 from homeassistant.helpers.entity import Entity, EntityCategory
 
 from . import get_coordinator
-from .const import is_mq_profile, is_pip_profile
+from .const import is_lux_profile, is_mq_profile, is_pip_profile
 from .entity import SolarEntityNaming, entity_unique_id
 from .sensor import _device_info
 
@@ -19,7 +19,8 @@ def setup_controls(hass, entry, async_add_entities, platform, entity_class):
     def discover():
         entities = []
         for key, spec in coordinator.settings_catalog.items():
-            if spec["platform"] == platform and key not in created:
+            if (spec["platform"] == platform and key not in created
+                    and key.startswith("ctl_lux_") == is_lux_profile(entry)):
                 created.add(key)
                 entities.append(entity_class(coordinator, entry, key))
         if entities:
@@ -59,7 +60,7 @@ class SolarSettingEntity(SolarEntityNaming, Entity):
     def available(self):
         return (self._coordinator.online and self._coordinator.settings_available
                 and self.spec.get("platform") == self._platform
-                and self._key in self._coordinator.settings_state)
+                and (self._platform == "button" or self._key in self._coordinator.settings_state))
 
     @property
     def value(self):

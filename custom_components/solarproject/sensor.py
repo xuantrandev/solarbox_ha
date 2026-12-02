@@ -43,6 +43,7 @@ from .const import (
     MQ_TEXT_FIELDS,
     is_mq_profile,
     has_bms,
+    is_lux_profile,
     is_pip_profile,
     PIP_FIELDS,
     MQ_DONGLE_FIELDS,
@@ -88,6 +89,13 @@ async def async_setup_entry(
     elif is_pip_profile(entry):
         numeric = PIP_FIELDS
         texts = {key: spec for key, spec in TEXT_FIELDS.items() if key.startswith("device_info_")}
+        wifi_spec = WIFI_SIGNAL_DEF
+    elif is_lux_profile(entry):
+        from .lux import LUX_FIELDS, lux_bms_fields, lux_bms_text_fields
+        numeric = {**LUX_FIELDS, **lux_bms_fields()}
+        texts = {key: spec for key, spec in TEXT_FIELDS.items() if key.startswith("device_info_")}
+        texts.update(lux_bms_text_fields())
+        texts.update({"lux_serial": SensorDef("Ivt Serial Number"), "lux_dongle_sn": SensorDef("Dongle SN")})
         wifi_spec = WIFI_SIGNAL_DEF
     else:
         numeric = {**INVERTER_FIELDS, **STATISTIC_FIELDS}
@@ -278,6 +286,10 @@ class BmsScalarSensor(_SolarSensorBase):
             source = JK_TWO_PROBE_SOURCES.get(self._field)
             value = self._coordinator.data.get(f"bms{self._slot}_{source}") if source else None
             return round(float(value) * self._scale, self._precision) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+        if is_lux_profile(self._entry):
+            native = BMS_NATIVE_KEYS.get(self._field, self._field)
+            value = self._coordinator.data.get(f"bms{self._slot}_native_{native}")
+            return round(float(value), self._precision) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
         if self._field not in ("charging_power", "discharging_power"):
             if is_mq_profile(self._entry) and self._field in BMS_NATIVE_KEYS:
                 native = BMS_NATIVE_KEYS[self._field]
@@ -337,7 +349,7 @@ class BmsCellSensor(_SolarSensorBase):
     def native_value(self) -> float | None:
         if self._offline_zero:
             return 0
-        if is_mq_profile(self._entry) and self._cell_index <= 16:
+        if (is_mq_profile(self._entry) or is_lux_profile(self._entry)) and self._cell_index <= 16:
             value = self._coordinator.data.get(f"{self._slot}_native_cell_voltage_{self._cell_index}")
             return round(float(value), 3) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
         return super().native_value

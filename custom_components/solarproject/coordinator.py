@@ -83,6 +83,8 @@ class SolarProjectCoordinator:
 
     def __init__(self, hass: HomeAssistant, config: dict[str, Any]) -> None:
         self.hass = hass
+        from .const import CONF_SENSOR_PROFILE
+        self.sensor_profile = config.get(CONF_SENSOR_PROFILE)
         self.server = config[CONF_SERVER]
         self.device_id = config[CONF_DEVICE_ID]
         self.fast_data_interval = int(config.get(CONF_FAST_DATA_INTERVAL) or 0)
@@ -264,7 +266,7 @@ class SolarProjectCoordinator:
         spec = self.settings_catalog.get(key)
         ws = self._ws
         if (not self._settings_advertised or not self.online or not self.settings_available
-                or key not in self.settings_state or ws is None or ws.closed):
+                or (spec is not None and spec["platform"] != "button" and key not in self.settings_state) or ws is None or ws.closed):
             raise HomeAssistantError("Inverter settings are unavailable")
         if spec is None or not valid_value(spec, value):
             raise HomeAssistantError(f"Invalid value for {key}")
@@ -367,7 +369,7 @@ class SolarProjectCoordinator:
         if msg_type == "homeSensorData":
             # Only explicitly supported supplementary keys can enter the state map.
             from .const import BMS_SLOTS, home_native_keys
-            allowed = home_native_keys()
+            allowed = home_native_keys(self.sensor_profile)
             values = payload.get("data")
             if payload.get("deviceId") == self.device_id and isinstance(values, dict):
                 for key, value in values.items():

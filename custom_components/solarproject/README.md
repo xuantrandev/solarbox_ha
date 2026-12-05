@@ -316,3 +316,26 @@ profile. Raw `cap` is design capacity in mAh; remaining capacity is estimated as
 `cap / 1000 × SOC / 100` Ah with SOC clamped to 0–100%. A supplied native value,
 including zero or an explicit null, remains authoritative. Entity IDs and names
 are preserved. Restart Home Assistant after replacing the integration files.
+
+### Unknown cell readings with raw-only Lux firmware
+
+The raw-only `release_luxbleweb.yaml` requires JK decoder raw capture even when
+native HA sensor bindings are absent. Before the 2026-12-05 firmware correction,
+JK precise cell sources were null while the legacy cell array was populated.
+The Lux profile intentionally respects these explicit unknowns instead of hiding
+them with rounded fallback data. Install the corrected firmware with Solarbox HA
+1.4.0 or later; no entity rename, re-pairing or HA decoder change is required.
+
+`tests/test_raw_telemetry.py` also feeds synthetic frames emitted by the production
+firmware JK02 decoder and raw helpers through the coordinator and actual cell
+entities for all three slots. It covers 24S/32S decoding, 16→4→16-cell changes,
+precise voltages and explicit unknown/recovery. To refresh that fixture, run from
+`firmware/`:
+
+```bash
+python3 tests/test_jk_raw_sources_host.py --fixture-output ../solarbox_ha/tests/fixtures/jk_raw_bms.json
+```
+
+The fixture contains synthetic values only. Existing native/reconnect precedence
+and cell identities remain unchanged. These tests do not establish live BLE or
+installed HA acceptance and do not flash a device.

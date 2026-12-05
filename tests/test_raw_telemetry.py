@@ -1,6 +1,8 @@
 """Raw-only telemetry through production HA entities; run in an isolated HA image."""
 
 import asyncio
+import copy
+import json
 import math
 import sys
 import tempfile
@@ -228,6 +230,30 @@ class RawTelemetry(unittest.IsolatedAsyncioTestCase):
             "lux_pl3": 435,
         }.items():
             self.assertEqual(self.value(key), expected, key)
+
+    async def test_firmware_jk_raw_only_cells(self):
+        # Synthetic frames emitted by the production JK decoder/raw helpers:
+        # firmware/tests/test_jk_raw_sources_host.py --fixture-output <fixture>
+        frames = json.loads((Path(__file__).parent / "fixtures/jk_raw_bms.json").read_text())
+        for frame in frames:
+            count = len(frame["vcells"])
+            for slot in ("bms1", "bms2", "bms3"):
+                self.bms(slot, frame)
+            await asyncio.sleep(0)
+            for slot in ("bms1", "bms2", "bms3"):
+                self.assertEqual(self.coordinator.data[f"{slot}_cell_count"], count)
+                self.assertEqual(self.value(f"{slot}_vbat"), 53.201)
+                self.assertEqual(self.value(f"{slot}_cur"), -2.345)
+                for i in range(1, 17):
+                    expected = round((3300 + i) / 1000, 3) if i <= count else None
+                    self.assertEqual(self.value(f"{slot}_vcells_{i}"), expected)
+        # Explicit missing precise observations must not silently use vcells.
+        missing = copy.deepcopy(frames[-1])
+        missing["source"]["c1"] = None
+        self.bms("bms1", missing)
+        self.assertIsNone(self.value("bms1_vcells_1"))
+        self.bms("bms1", frames[-1])
+        self.assertEqual(self.value("bms1_vcells_1"), 3.301)
 
     async def test_three_bms_sources_precision_and_cells(self):
         for n in (1, 2, 3):

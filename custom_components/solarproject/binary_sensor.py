@@ -140,6 +140,8 @@ class SolarBinarySensor(SolarEntityNaming, BinarySensorEntity):
                 key = key[:-7] + "_native_discharging"
             elif key.endswith("_chg"):
                 key = key[:-4] + "_native_charging"
+            if is_lux_profile(self._entry) and key not in self._coordinator.data:
+                key = self._key
         value = self._coordinator.data.get(key)
         if value is None:
             return None

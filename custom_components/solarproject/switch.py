@@ -63,6 +63,8 @@ class SolarBmsStateSwitch(SolarEntityNaming, SwitchEntity):
         key = self._key
         if is_mq_profile(self._entry) or is_lux_profile(self._entry):
             key = key.replace("_dischg", "_native_discharging").replace("_chg", "_native_charging")
+            if is_lux_profile(self._entry) and key not in self._coordinator.data:
+                key = self._key
         return self._coordinator.data.get(key)
 
     async def async_added_to_hass(self):

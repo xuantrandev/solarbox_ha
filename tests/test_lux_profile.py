@@ -75,6 +75,52 @@ class LuxProfile(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(entities['lux_epv_day'].native_value)
         self.assertTrue(set(LUX_FIELDS)|set(lux_bms_fields()) <= home_native_keys(PROFILE_LUX))
 
+    async def test_raw_bms_fallback_for_web_firmware(self):
+        from custom_components.solarproject.binary_sensor import SolarBinarySensor
+        from custom_components.solarproject.switch import SolarBmsStateSwitch
+        for slot in (1, 2, 3):
+            raw = {"vbat":526,"cur":-32,"p":-168,"soc":72,"cap":100000,"cycle":170,
+                   "t0":361,"t1":344,"t2":347,"t3":361,"t4":334,"t5":339,
+                   "vcells":[3287,3288],"chg":1,"dischg":0}
+            self.coordinator._process_message({"type":"bmsData","deviceId":ID,
+                                               "bmsType":f"bms{slot}","data":raw})
+            expected = {"vbat":52.6,"cur":-3.2,"p":-168,"soc":72,"cap":72,"cycle":170,
+                        "t0":34.4,"t1":34.7,"t2":33.4,"t3":33.9,"t4":36.1,
+                        "charging_power":0,"discharging_power":168}
+            for field,value in expected.items():
+                entity=sensor.BmsScalarSensor(self.coordinator,slot,field,self.entry)
+                self.assertEqual(entity.native_value,value,(slot,field))
+            cell=sensor.BmsCellSensor(self.coordinator,f"bms{slot}",1,self.entry)
+            self.assertEqual(cell.native_value,3.287)
+            charging=SolarBinarySensor(self.coordinator,self.entry,f"bms{slot}_chg","Charging")
+            discharging=SolarBinarySensor(self.coordinator,self.entry,f"bms{slot}_dischg","Discharging")
+            self.assertTrue(charging.is_on)
+            self.assertFalse(discharging.is_on)
+            switch=SolarBmsStateSwitch(self.coordinator,self.entry,f"bms{slot}_chg","Charging","mdi:battery")
+            self.assertTrue(switch.is_on)
+            with self.assertRaises(HomeAssistantError):
+                await switch.async_turn_off()
+            # Native zero is authoritative; explicit null clears rather than
+            # reviving an older raw value. Absent keys alone use the fallback.
+            self.coordinator._process_message({"type":"homeSensorData","deviceId":ID,"data":{
+                f"bms{slot}_native_total_voltage":0,f"bms{slot}_native_current":None,
+                f"bms{slot}_native_capacity_remaining":76.2,
+                f"bms{slot}_native_cell_voltage_1":0,f"bms{slot}_native_charging":False}})
+            self.assertEqual(sensor.BmsScalarSensor(self.coordinator,slot,"vbat",self.entry).native_value,0)
+            self.assertIsNone(sensor.BmsScalarSensor(self.coordinator,slot,"cur",self.entry).native_value)
+            self.assertEqual(sensor.BmsScalarSensor(self.coordinator,slot,"cap",self.entry).native_value,76.2)
+            self.assertEqual(cell.native_value,0)
+            self.assertFalse(charging.is_on)
+            self.assertFalse(switch.is_on)
+            self.coordinator.data[f"bms{slot}_native_power"] = 0
+            self.assertEqual(sensor.BmsScalarSensor(self.coordinator,slot,"discharging_power",self.entry).native_value,0)
+            self.coordinator.data[f"bms{slot}_native_cell_voltage_1"] = None
+            self.assertIsNone(cell.native_value)
+        self.coordinator.data.clear()
+        self.assertIsNone(sensor.BmsScalarSensor(self.coordinator,1,"vbat",self.entry).native_value)
+        self.assertIsNone(sensor.BmsScalarSensor(self.coordinator,1,"cap",self.entry).native_value)
+        self.assertIsNone(sensor.BmsCellSensor(self.coordinator,"bms1",1,self.entry).native_value)
+
     async def test_profile_registry_preserves_customizations(self):
         self.entry.pref_disable_new_entities=False
         self.hass.config_entries=SimpleNamespace(async_get_entry=lambda _: self.entry)

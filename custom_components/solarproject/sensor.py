@@ -288,8 +288,14 @@ class BmsScalarSensor(_SolarSensorBase):
             return round(float(value) * self._scale, self._precision) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
         if is_lux_profile(self._entry):
             native = BMS_NATIVE_KEYS.get(self._field, self._field)
-            value = self._coordinator.data.get(f"bms{self._slot}_native_{native}")
-            return round(float(value), self._precision) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+            native_key = f"bms{self._slot}_native_{native}"
+            if native_key in self._coordinator.data:
+                value = self._coordinator.data[native_key]
+                return round(float(value), self._precision) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
+            # Older web firmware streams raw BMS data without native states.
+            # Its cap is design mAh, so estimate remaining Ah using SOC.
+            if self._field == "cap":
+                return _cloud_capacity(self._coordinator.data, f"bms{self._slot}", remaining=True)
         if self._field not in ("charging_power", "discharging_power"):
             if is_mq_profile(self._entry) and self._field in BMS_NATIVE_KEYS:
                 native = BMS_NATIVE_KEYS[self._field]
@@ -303,7 +309,9 @@ class BmsScalarSensor(_SolarSensorBase):
                 value = self._coordinator.data.get(f"bms{self._slot}_{source}")
                 return round(float(value) * self._scale, self._precision) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
             return super().native_value
-        power_key = f"bms{self._slot}_native_power" if is_mq_profile(self._entry) else f"bms{self._slot}_p"
+        native_power_key = f"bms{self._slot}_native_power"
+        use_native_power = is_mq_profile(self._entry) or (is_lux_profile(self._entry) and native_power_key in self._coordinator.data)
+        power_key = native_power_key if use_native_power else f"bms{self._slot}_p"
         power = self._coordinator.data.get(power_key)
         if not isinstance(power, (int, float)) or isinstance(power, bool):
             return None
@@ -350,8 +358,10 @@ class BmsCellSensor(_SolarSensorBase):
         if self._offline_zero:
             return 0
         if (is_mq_profile(self._entry) or is_lux_profile(self._entry)) and self._cell_index <= 16:
-            value = self._coordinator.data.get(f"{self._slot}_native_cell_voltage_{self._cell_index}")
-            return round(float(value), 3) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+            native_key = f"{self._slot}_native_cell_voltage_{self._cell_index}"
+            if native_key in self._coordinator.data or is_mq_profile(self._entry):
+                value = self._coordinator.data.get(native_key)
+                return round(float(value), 3) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
         return super().native_value
 
 

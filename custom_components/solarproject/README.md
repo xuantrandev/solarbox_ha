@@ -271,3 +271,14 @@ Tests cover reference names, native conversions, unknown/zero handling, foreign
 frames, profile registry preservation, read-only BMS switches and actual HA
 number/switch/button services against a simulated endpoint. They include reload
 without replay and do not operate hardware or restart an installed HA instance.
+
+### Lux BMS compatibility (1.3.1)
+
+Lux BMS entities prefer native readings in `homeSensorData`. If a native key is
+absent, older web firmware's raw `bmsData` supplies voltage, signed current and
+power, SOC, cycles, temperatures, cell voltages and charging/discharging flags.
+Raw values use the same scaling and temperature ordering as the generic BMS
+profile. Raw `cap` is design capacity in mAh; remaining capacity is estimated as
+`cap / 1000 × SOC / 100` Ah with SOC clamped to 0–100%. A supplied native value,
+including zero or an explicit null, remains authoritative. Entity IDs and names
+are preserved. Restart Home Assistant after replacing the integration files.

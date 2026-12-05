@@ -44,9 +44,10 @@ class LuxProfile(unittest.IsolatedAsyncioTestCase):
     async def test_reference_names_and_native_units(self):
         import yaml
         package=yaml.safe_load(Path('/firmware/platform/lux_home.yaml').read_text())
-        bindings=package['local_ws']['home_sensors']
-        self.assertEqual({b['key'] for b in bindings}, home_native_keys(PROFILE_LUX))
-        self.assertEqual(len(bindings),len(home_native_keys(PROFILE_LUX)))
+        self.assertTrue(package['local_ws']['raw_telemetry'])
+        self.assertNotIn('home_sensors', package['local_ws'])
+        self.assertNotIn('lux_sens', package)
+        self.assertNotIn('sensor', package)
         reference=Path('/firmware/platform/base_luxha.yaml')
         self.assertTrue(reference.exists(), 'Mount the firmware at /firmware')
         names=re.findall(r'^    name: "([^"]+)"',reference.read_text().split('lux_sens:\n')[1].split('lux_ctl:\n')[0],re.M)
@@ -124,6 +125,9 @@ class LuxProfile(unittest.IsolatedAsyncioTestCase):
     async def test_profile_registry_preserves_customizations(self):
         self.entry.pref_disable_new_entities=False
         self.hass.config_entries=SimpleNamespace(async_get_entry=lambda _: self.entry)
+        if hasattr(device_registry, "async_setup"):
+            device_registry.async_setup(self.hass)
+        await device_registry.async_load(self.hass)
         registry=entity_registry.async_get(self.hass)
         await registry.async_load()
         lux=registry.async_get_or_create('sensor','solarproject',f'solarproject_{ID}_lux_epv_day',suggested_object_id='my_lux',config_entry=self.entry)

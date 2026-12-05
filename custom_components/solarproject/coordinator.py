@@ -26,6 +26,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     BMS_SLOTS,
+    BMS_MAX_CELLS,
+    PROFILE_LUX,
     CONF_DEVICE_ID,
     CONF_FAST_DATA_INTERVAL,
     CONF_SENSOR_PREFIX,
@@ -45,6 +47,7 @@ from .const import (
 )
 
 from .settings_protocol import parse_catalog, valid_value
+from .raw_telemetry import decode_lux, decode_lux_bms
 
 _LOGGER = logging.getLogger(__name__)
 SETTING_ACCEPTANCE_TIMEOUT = 10
@@ -93,6 +96,8 @@ class SolarProjectCoordinator:
 
         # Flat latest-state map: "pdc1" -> value, "bms1_soc" -> value, ...
         self.data: dict[str, Any] = {}
+        self._native_keys: set[str] = set()
+        self._precise_keys: set[str] = set()
         self.online = False
         self.settings_catalog: dict[str, dict[str, Any]] = {}
         self.settings_state: dict[str, Any] = {}
@@ -194,6 +199,7 @@ class SolarProjectCoordinator:
             url, heartbeat=30, max_msg_size=1024 * 1024
         ) as ws:
             self._ws = ws
+            self._reset_telemetry_sources()
             self._reset_settings()
             self._set_online(False)
             fastdata_task = None
@@ -354,7 +360,11 @@ class SolarProjectCoordinator:
     def _process_message(self, payload: dict[str, Any]) -> None:
         if not isinstance(payload, dict):
             return
+        if payload.get("deviceId", self.device_id) != self.device_id:
+            return
         msg_type = payload.get("type")
+        if msg_type is not None and not isinstance(msg_type, str):
+            return
         if msg_type in ("inverterSettingsCatalog", "inverterSettingsState", "inverterSettingResult"):
             self._process_settings_message(payload)
             return
@@ -374,6 +384,7 @@ class SolarProjectCoordinator:
             if payload.get("deviceId") == self.device_id and isinstance(values, dict):
                 for key, value in values.items():
                     if key in allowed and (value is None or isinstance(value, (str, int, float, bool))):
+                        self._native_keys.add(key)
                         self.data[key] = None if isinstance(value, float) and not math.isfinite(value) else value
                 for slot in BMS_SLOTS:
                     cells = [i for i in range(1, 17)
@@ -445,7 +456,7 @@ class SolarProjectCoordinator:
             self._notify()
             return
 
-        if msg_type.startswith("bms") and msg_type.endswith("ConnectionState"):
+        if isinstance(msg_type, str) and msg_type.startswith("bms") and msg_type.endswith("ConnectionState"):
             slot = msg_type.replace("ConnectionState", "").replace("bms", "")
             self.data[f"bms{slot}_connected"] = _to_bool(payload.get("state"))
             self._notify()
@@ -453,7 +464,16 @@ class SolarProjectCoordinator:
 
     def _merge_data(self, data: dict[str, Any]) -> None:
         """Merge inverter live/statistic fields into the latest-state map."""
+        if self.sensor_profile == PROFILE_LUX:
+            source = data.get("source")
+            self._apply_raw(
+                decode_lux(data),
+                precise=isinstance(source, dict) and source.get("v1") is True,
+            )
         for key, value in data.items():
+            if value is None or (isinstance(value, float) and not math.isfinite(value)):
+                self.data[key] = None
+                continue
             if key == "timestamp" or key == "ble":
                 continue
             if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -463,21 +483,47 @@ class SolarProjectCoordinator:
 
     def _merge_bms(self, slot: str, data: dict[str, Any]) -> None:
         """Merge one BMS slot payload into the latest-state map."""
+        aliases = {"bms": "bms1", "pack": "bms1", **{f"pack{i}": f"bms{i}" for i in BMS_SLOTS}}
+        slot = aliases.get(slot, slot)
+        if slot not in {f"bms{i}" for i in BMS_SLOTS}:
+            return
+        if self.sensor_profile == PROFILE_LUX:
+            self._apply_raw(decode_lux_bms(slot, data))
         for key, value in data.items():
             if key == "vcells":
                 if not isinstance(value, list):
                     continue
+                value = value[:BMS_MAX_CELLS]
+                previous = self.data.get(f"{slot}_cell_count", 0)
                 self.data[f"{slot}_cell_count"] = len(value)
-                for i, cell in enumerate(value, 1):
-                    if isinstance(cell, (int, float)) and not isinstance(cell, bool):
-                        self.data[f"{slot}_vcells_{i}"] = cell
+                for i in range(1, max(previous, len(value)) + 1):
+                    cell = value[i - 1] if i <= len(value) else None
+                    valid = isinstance(cell, (int, float)) and not isinstance(cell, bool)
+                    self.data[f"{slot}_vcells_{i}"] = cell if valid and math.isfinite(cell) else None
                 self._maybe_create_cells(slot, len(value))
+            elif value is None or (isinstance(value, float) and not math.isfinite(value)):
+                self.data[f"{slot}_{key}"] = None
             elif key in ("chg", "dischg"):
                 self.data[f"{slot}_{key}"] = value in (1, "ON", True)
             elif key == "mac":
                 self.data[f"{slot}_mac"] = value
             elif isinstance(value, (int, float)) and not isinstance(value, bool):
                 self.data[f"{slot}_{key}"] = value
+
+    def _apply_raw(self, values: dict[str, Any], *, precise: bool = False) -> None:
+        for key, value in values.items():
+            if precise:
+                self._precise_keys.add(key)
+            if key not in self._native_keys and (precise or key not in self._precise_keys):
+                self.data[key] = value
+
+    def _reset_telemetry_sources(self) -> None:
+        # Old native/precise observations must not suppress a raw-only new session.
+        from .const import home_native_keys
+        for key in home_native_keys(self.sensor_profile):
+            self.data.pop(key, None)
+        self._native_keys.clear()
+        self._precise_keys.clear()
 
     def _background_task(self, coroutine, name):
         if hasattr(self.hass, 'async_create_background_task'):

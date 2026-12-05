@@ -3,7 +3,7 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.exceptions import HomeAssistantError
 
 from . import get_coordinator
-from .const import BIN_BMS_CHG, BIN_BMS_DISCHG, BMS_SLOTS, has_bms, is_mq_profile
+from .const import BIN_BMS_CHG, BIN_BMS_DISCHG, BMS_SLOTS, has_bms, is_lux_profile, is_mq_profile
 from .entity import SolarEntityNaming, entity_unique_id
 from .sensor import _device_info
 from .settings import SolarSettingEntity, setup_controls
@@ -14,6 +14,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
     if not has_bms(entry):
         return
     coordinator = get_coordinator(hass, entry)
+    if is_lux_profile(entry):
+        async_add_entities([SolarBmsStateSwitch(coordinator, entry, f"bms{slot}_lux_balancer", f"bms{slot} balancer", "mdi:seesaw") for slot in BMS_SLOTS])
     async_add_entities([
         SolarBmsStateSwitch(coordinator, entry, key.format(n=slot),
                             f"bms{slot} {name}", icon)
@@ -59,7 +61,7 @@ class SolarBmsStateSwitch(SolarEntityNaming, SwitchEntity):
     @property
     def is_on(self):
         key = self._key
-        if is_mq_profile(self._entry):
+        if is_mq_profile(self._entry) or is_lux_profile(self._entry):
             key = key.replace("_dischg", "_native_discharging").replace("_chg", "_native_charging")
         return self._coordinator.data.get(key)
 

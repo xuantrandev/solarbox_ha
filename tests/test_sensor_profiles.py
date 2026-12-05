@@ -15,7 +15,7 @@ from custom_components.solarproject import sensor, binary_sensor, config_flow, s
 from custom_components.solarproject.const import (
     BMS_SLOTS, CONF_SENSOR_PROFILE, DEFAULT_SENSOR_PROFILE,
     INVERTER_FIELDS, MQ_FIELDS, MQ_TEXT_FIELDS, MQ_DONGLE_FIELDS, PROFILE_MQ, PROFILE_MQ_ONLY,
-    PROFILE_INVERTER, PROFILE_PIP, PIP_FIELDS, home_native_keys, is_mq_profile,
+    PROFILE_INVERTER, PROFILE_PIP, PROFILE_LUX, PIP_FIELDS, home_native_keys, is_mq_profile,
 )
 from custom_components.solarproject.coordinator import SolarProjectCoordinator
 from custom_components.solarproject.entity import (
@@ -235,7 +235,7 @@ class SensorProfiles(unittest.IsolatedAsyncioTestCase):
                     registry.async_update_entity.assert_any_call(entry.entity_id, disabled_by=disabled)
 
     async def test_mq_only_setup_and_options(self):
-        self.assertEqual(config_flow._profile_selector().config["options"], [PROFILE_INVERTER, PROFILE_MQ, PROFILE_MQ_ONLY, PROFILE_PIP])
+        self.assertEqual(config_flow._profile_selector().config["options"], [PROFILE_INVERTER, PROFILE_MQ, PROFILE_MQ_ONLY, PROFILE_PIP, PROFILE_LUX])
         flow = config_flow.SolarProjectConfigFlow()
         flow.hass = self.hass
         with patch.object(flow, "async_set_unique_id", new_callable=AsyncMock), patch.object(flow, "_abort_if_unique_id_configured"), patch.object(

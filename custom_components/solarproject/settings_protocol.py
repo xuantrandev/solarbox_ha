@@ -7,6 +7,8 @@ from typing import Any
 
 def valid_value(spec: dict[str, Any], value: Any) -> bool:
     """Use displayed units and strict types; firmware validates again before enqueue."""
+    if spec["platform"] == "button":
+        return value is True
     if spec["platform"] == "switch":
         return isinstance(value, bool)
     if spec["platform"] == "select":
@@ -43,7 +45,7 @@ def parse_catalog(items: Any) -> dict[str, dict[str, Any]] | None:
             options = item.get("options")
             if not isinstance(options, list) or not options or any(not isinstance(o, str) for o in options):
                 return None
-        elif platform != "switch":
+        elif platform not in ("switch", "button"):
             return None
         result[key] = dict(item)
     return result

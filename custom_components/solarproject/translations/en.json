@@ -44,7 +44,8 @@
         "inverter_bms": "Inverter + BMS (home_senble.yaml)",
         "mq_bms": "MQ + BMS (home_mq2ha.yaml)",
         "mq_only": "MQ only (home_mq.yaml)",
-        "pip_only": "PIP inverter only (home_pip.yaml)"
+        "pip_only": "PIP inverter only (home_pip.yaml)",
+        "lux_bms": "Lux inverter + BMS (release_luxbleweb.yaml)"
       }
     },
     "bms_temperature_layout": {

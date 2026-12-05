@@ -32,6 +32,7 @@ from .const import (
     MQ_TEXT_FIELDS,
     is_mq_profile,
     has_bms,
+    is_lux_profile,
     is_pip_profile,
     PIP_FIELDS,
     mq_native_fields,
@@ -84,13 +85,17 @@ def _known_names(entry=None) -> dict[str, dict[str, str]]:
     if entry is not None and is_pip_profile(entry):
         sensors.update({key: spec.name for key, spec in PIP_FIELDS.items()})
     sensors.update({key: spec.name for key, spec in PIP_FIELDS.items() if key.startswith("pip_")})
+    from .lux import LUX_FIELDS, lux_bms_fields, lux_bms_text_fields
+    sensors.update({key: spec.name for key, spec in {**LUX_FIELDS, **lux_bms_fields(), **lux_bms_text_fields()}.items()})
+    sensors.update({"lux_serial": "Ivt Serial Number", "lux_dongle_sn": "Dongle SN"})
     sensors["wifi_signal"] = ("Dongle WiFi Signal Strength" if entry is not None and is_mq_profile(entry) else WIFI_SIGNAL_DEF.name)
     binary = {
         BIN_ONLINE: "Online",
         BIN_LUX_SERVER: "Lux Cloud",
         BIN_FIX_LUX_SERVER: "Lux Cloud Fix",
     }
-    switches = {}
+    binary.update({"lux_inverter_connected": "Ivt Connection Status", "lux_cloud_connected": "Lux Cloud Connection Status"})
+    switches = {f"bms{slot}_lux_balancer": f"bms{slot} balancer" for slot in BMS_SLOTS}
     for slot in BMS_SLOTS:
         sensors.update({
             f"bms{slot}_{key}": spec.name.format(n=slot)
@@ -131,7 +136,7 @@ def _identity(
         named_matches = [match for match in matches if match[2] == registered.original_name]
         candidates = named_matches or matches
         return candidates[0] if len(candidates) == 1 else None
-    if platform in ("number", "select", "switch") and identity.count("_ctl_") == 1:
+    if platform in ("number", "select", "switch", "button") and identity.count("_ctl_") == 1:
         prefix, _, suffix = identity.partition("_ctl_")
         if prefix and suffix and len(suffix) + 4 <= 64:
             return prefix, f"ctl_{suffix}", registered.original_name
@@ -219,7 +224,11 @@ def async_apply_sensor_profile(hass, entry, coordinator):
             continue
         key = identity[1]
         is_inverter = key in inverter_keys or key.startswith("ctl_")
-        if is_pip_profile(entry):
+        if key.startswith("lux_") or "_lux_" in key:
+            enabled = is_lux_profile(entry)
+        elif is_lux_profile(entry) and is_inverter:
+            enabled = False
+        elif is_pip_profile(entry):
             enabled = (key in PIP_FIELDS or key.startswith("device_info_") or key in ("wifi_signal", BIN_ONLINE))
         elif key.startswith("pip_"):
             enabled = False

@@ -241,10 +241,25 @@ The existing default profile is unchanged; selection is manual.
 Readings and names follow `firmware/tmp/release_lux3bleha.yaml` and its Lux
 includes: individual PV channel voltage/current/power/energy, grid, battery,
 load, temperatures, three-phase readings, serial number, uptime and three BMS
-slots. Native Lux values keep their original units and signs; PV energy already
-uses kWh. BMS capacities and temperatures use native values without extra raw
-scaling. Minimum/maximum voltage-cell readings identify a cell number; they are
+slots. HA preserves the reference units and signs, including battery power
+positive while charging and negative while discharging. PV energy is displayed
+in kWh. BMS inputs are scaled once; capacity remaining is the measured Ah value. Minimum/maximum voltage-cell readings identify a cell number; they are
 not voltages. Missing readings remain unknown and measured zero remains zero.
+
+Version `1.4.0` decodes raw WebSocket telemetry in HA. Updated Lux firmware
+removes telemetry-only ESPHome sensor objects and `homeSensorData` bindings.
+Its existing `ivtdata`/`bmsData` frames carry compact versioned `source` inputs
+for precise values absent from the rounded web JSON. HA performs presentation
+calculations, including PV current, energy, signed battery flow and phase loads.
+`home_senble.yaml` already sends raw JSON and needs no native telemetry objects.
+
+Existing entity keys, names and registry records are retained. Older firmware
+sending `homeSensorData` remains supported: an explicitly supplied native value,
+including null, wins for that field during the current WS connection. Source
+precedence resets on reconnect. Precise local register inputs win over rounded
+web packets; missing/invalid inputs remain unknown and removed cells are cleared.
+Older raw Lux streams supply only equivalent readings; values needing absent
+source inputs remain unknown rather than being approximated.
 
 The local catalog supplies 11 inverter numbers, AC-charge 60-minute and standby
 switches, and an inverter restart button. HA waits for firmware acceptance, while
@@ -271,3 +286,20 @@ Tests cover reference names, native conversions, unknown/zero handling, foreign
 frames, profile registry preservation, read-only BMS switches and actual HA
 number/switch/button services against a simulated endpoint. They include reload
 without replay and do not operate hardware or restart an installed HA instance.
+
+Raw-only regression tests (repeat with `2026.10.1`):
+
+```bash
+docker run --rm --entrypoint python -v "$PWD:/work:ro" \
+  ghcr.io/home-assistant/home-assistant:2025.11.3 /work/tests/test_raw_telemetry.py
+```
+
+These cover both raw profiles, three battery slots, native compatibility, precise
+Lux formulas, missing/zero inputs, shrinking cell lists and source reset. Firmware
+must be upgraded after HA for raw-only Lux readings to be available immediately.
+
+The sanitized Lux firmware comparison removes 178 telemetry-only entities:
+static RAM drops from 98,832 to 92,152 bytes and the OTA image from 1,603,392 to
+1,582,592 bytes. This measures build size; physical free heap and radio behavior
+still require hardware acceptance. Both supported HA versions pass the targeted
+raw/legacy/settings tests.

@@ -258,8 +258,10 @@ sending `homeSensorData` remains supported: an explicitly supplied native value,
 including null, wins for that field during the current WS connection. Source
 precedence resets on reconnect. Precise local register inputs win over rounded
 web packets; missing/invalid inputs remain unknown and removed cells are cleared.
-Older raw Lux streams supply only equivalent readings; values needing absent
-source inputs remain unknown rather than being approximated.
+Older raw Lux streams retain the 1.3.1 BMS compatibility fallback, including
+estimated remaining capacity from design capacity and SOC. Precise source
+readings, including explicit null, take precedence. Other readings needing
+absent source inputs remain unknown.
 
 The local catalog supplies 11 inverter numbers, AC-charge 60-minute and standby
 switches, and an inverter restart button. HA waits for firmware acceptance, while
@@ -303,3 +305,14 @@ static RAM drops from 98,832 to 92,152 bytes and the OTA image from 1,603,392 to
 1,582,592 bytes. This measures build size; physical free heap and radio behavior
 still require hardware acceptance. Both supported HA versions pass the targeted
 raw/legacy/settings tests.
+
+### Lux BMS compatibility (1.3.1)
+
+Lux BMS entities prefer native readings in `homeSensorData`, followed by precise
+raw source inputs. Older web firmware's raw `bmsData` supplies voltage, signed current and
+power, SOC, cycles, temperatures, cell voltages and charging/discharging flags.
+Raw values use the same scaling and temperature ordering as the generic BMS
+profile. Raw `cap` is design capacity in mAh; remaining capacity is estimated as
+`cap / 1000 × SOC / 100` Ah with SOC clamped to 0–100%. A supplied native value,
+including zero or an explicit null, remains authoritative. Entity IDs and names
+are preserved. Restart Home Assistant after replacing the integration files.

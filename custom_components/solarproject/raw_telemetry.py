@@ -284,10 +284,6 @@ def decode_lux_bms(slot: str, data: dict[str, Any]) -> dict[str, Any]:
     if isinstance(cells, list):
         for i in range(len(cells) + 1, 17):
             result[native + f"cell_voltage_{i}"] = None
-    if native + "power" in result:
-        power = result[native + "power"]
-        result[native + "charging_power"] = max(0, power) if power is not None else None
-        result[native + "discharging_power"] = (
-            max(0, -power) if power is not None else None
-        )
+    # Sensor entities derive directional powers from the chosen signed power.
+    # Keeping a second derived cache would hide later native power updates.
     return result

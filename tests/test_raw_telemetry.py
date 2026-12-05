@@ -333,6 +333,7 @@ class RawTelemetry(unittest.IsolatedAsyncioTestCase):
                 "cur": -23,
                 "p": -118,
                 "soc": 0,
+                "cap": 100000,
                 "vcells": [3300, None, True],
                 "t0": 350,
                 "t1": -23,
@@ -345,7 +346,7 @@ class RawTelemetry(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.value("bms1_soc"), 0)
         self.assertEqual(self.value("bms1_t4"), 35)
         self.assertEqual(self.value("bms1_t0"), -2.3)
-        self.assertIsNone(self.value("bms1_cap"))
+        self.assertEqual(self.value("bms1_cap"), 0)
         self.assertIsNone(self.value("bms1_vcells_3"))
         self.live({"vbat": 10**400})
         self.assertIsNone(self.value("lux_vbat"))
